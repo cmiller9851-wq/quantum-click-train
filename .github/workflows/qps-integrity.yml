@@ -1,0 +1,39 @@
+name: QPS integrity
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: qps-integrity-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  integrity:
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Check whitespace errors
+        run: git diff --check
+
+      - name: Compile tracked Python sources
+        if: ${{ hashFiles('**/*.py') != '' }}
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import subprocess
+          import py_compile
+          from pathlib import Path
+
+          raw = subprocess.check_output(['git', 'ls-files', '-z', '*.py'])
+          files = [Path(p) for p in raw.decode().split('\0') if p]
+          for path in files:
+              py_compile.compile(str(path), doraise=True)
+          print(f'Compiled {len(files)} tracked Python source files.')
+          PY
